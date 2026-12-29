@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vn-ai-index-bench"
+version = "1.0.0rc10"
+description = "Run, grade and score models on the Vietnam AI Index benchmarks (law-vn, hcc-vn) with the official prompts, tools and judges"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [{name = "GenAI Fund (Vietnam AI Index)"}]
+dependencies = ["openai>=1.40", "httpx>=0.27", "brotli>=1.2.0", "zstandard>=0.22"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=14"]
+test = ["pytest>=7"]
+
+[project.urls]
+Homepage = "https://genaifund.ai/"
+LinkedIn = "https://www.linkedin.com/company/genai-fund/home/"
+Repository = "https://github.com/benchmark-asia/vn-ai-index-bench"
+
+[project.scripts]
+vnbench = "vnbench.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["vnbench*"]
