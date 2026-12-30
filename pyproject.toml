@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vn-ai-index-bench"
-version = "1.0.0rc12"
+version = "1.0.0rc13"
 description = "Run, grade and score models on the Vietnam AI Index benchmarks (law-vn, hcc-vn) with the official prompts, tools and judges"
 readme = "README.md"
 license = {text = "MIT"}

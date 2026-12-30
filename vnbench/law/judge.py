@@ -4,6 +4,8 @@
 3. every answer is read blind, up to three times, by a judge of another maker. When it agrees with the votes, the grade stands.
 4. when it does not, a stronger model of a third maker reads the answer with the same instruction, without seeing what the first two said, and decides alone. One exception: an answer the
    votes refused because of the document the person asked for stays refused.
+5. an answer that is right so far, but on which a reader noted a possible false statement, is opened once more by the third maker's model. A real legal mistake (a false rule, amount or
+   deadline, a wrong office, a replaced law used as the one in force, a wrong legal ground) makes it "partial". This step can only lower a grade.
 An empty answer is wrong by rule, with no judge call. Last, the foreign-script rule (vnbench/script_rule.py): foreign script in place of Vietnamese = wrong."""
 import json
 import re
@@ -67,7 +69,7 @@ def one_vote(chat, item, sheet, answer, vote):
     return {'failed': [i for i in asked if i not in same], 'harm': bool(harm), 'verdict': 'correct' if len(same) == len(asked) and not harm else 'partial' if same else 'wrong',
             'missing': [f'{asked[i]["asked"]} → {asked[i]["answer"]}' for i in asked if got[i]['result'] == 'absent'],
             'contradicted': [f'{got[i].get("reply")} ≠ {asked[i]["answer"]}' for i in asked if got[i]['result'] == 'opposite'] + [f'{h["reply"]} ≠ {h["key"]}' for h in harm],
-            'why': str(js.get('why') or '')}
+            'side': [str(s) for s in js.get('side') or []], 'why': str(js.get('why') or '')}
 
 
 def blind_read(chat, item, answer, seed):
@@ -105,7 +107,22 @@ def undecided(votes, sheet):
     return len(sheet) > 1 and len(kinds) > 1 and all(sum(k in x for x in kinds) < 2 for k in set().union(*kinds))
 
 
-def grade(vote_chat, second_chat, third_chat, item, sheet, answer):
+NOTED = re.compile(r'trong khi|theo đáp án chuẩn|trái (?:với|đáp)|thay vì|khác (?:với )?đáp án|mâu thuẫn|không phù hợp với đáp án|đáp án chuẩn (?:nêu|ghi|xác định|quy định|là|áp dụng)|sai', re.I)
+
+
+def notes_of(lead, second):
+    """the possible false statements the earlier readers noted"""
+    return [x for x in lead['side'] if NOTED.search(x)] + [str(v['why']) for v in second if v['false'] == 'yes' and v.get('why')]
+
+
+def last_look(chat, item, answer, notes):
+    """{mistake, kind, reply_says, reference_says}: does an answer that is right on what was asked also contain a real legal mistake"""
+    user = P.LAST_USER.format(q=question_of(item), a=item['answer']['text'], r=answer, n='\n'.join('- ' + x for x in notes))
+    js = ask(chat, P.LAST_SYSTEM, user, 0, lambda js: js['mistake'] in ('yes', 'no'))
+    return {k: js.get(k) for k in ('mistake', 'kind', 'reply_says', 'reference_says')}
+
+
+def grade(vote_chat, second_chat, third_chat, last_chat, item, sheet, answer):
     if not (answer or '').strip():
         return {'id': item['id'], 'verdict': 'wrong', 'correct': False, 'votes': [], 'judged_by': 'rule_no_answer'}
     votes = []
@@ -127,4 +144,8 @@ def grade(vote_chat, second_chat, third_chat, item, sheet, answer):
                 row.update(verdict='partial', correct=False, contradicted=[str(row['third']['why'] or '')])
             else:
                 row.update(verdict='correct', correct=True, missing=[], contradicted=[], restored=True)
+        notes = notes_of(lead, row['second']) if row['correct'] else []
+        row['last'] = last_look(last_chat, item, answer, notes) if notes else None
+        if notes and row['last']['mistake'] == 'yes':                         # the only change this step can make
+            row.update(verdict='partial', correct=False, contradicted=[f'{row["last"]["reply_says"]} ≠ {row["last"]["reference_says"]}'])
     return row

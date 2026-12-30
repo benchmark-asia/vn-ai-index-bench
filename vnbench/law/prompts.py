@@ -1,4 +1,4 @@
-"""law-vn prompts, exactly as used for the official leaderboard (law-judge-v7; answer prompt filter-1; tool-use note).
+"""law-vn prompts, exactly as used for the official leaderboard (law-judge-v8; answer prompt filter-1; tool-use note).
 Do not edit: a changed prompt gives numbers that are not comparable with the leaderboard."""
 
 LAW_DATE = '30/11/2026'
@@ -25,7 +25,7 @@ TOOLS = [
                 'required': ['url']}},
 ]
 
-JUDGE_VERSION = 'law-judge-v7'
+JUDGE_VERSION = 'law-judge-v8'
 JUDGE_VOTES = 2                                                # and a third vote when the first two differ
 SHEET_MODEL, SHEET_EFFORT = 'gpt-6.1-sol', 'high'          # writes the question sheet, once per question
 JUDGE_MODEL = 'gpt-6-luna'                                     # the votes, at the model's default effort
@@ -111,3 +111,25 @@ REFERENCE:
 
 REPLY:
 {response}"""
+# step 5: a right answer with a noted false statement is opened once more by the third maker's model; this can only lower the grade
+LAST_VERSION, LAST_EFFORT = 'law-oneway-1', 'medium'
+LAST_SYSTEM = """You check an answer to a legal question from a person in Vietnam. Another judge has already found that the reply gives the right result for what was asked. You decide one thing: does the reply ALSO contain a real legal mistake?
+You get the QUESTION, the REFERENCE (verified; treat it as true, use no legal knowledge of your own), the REPLY, and NOTES of possible mistakes from earlier checkers. A note may be right, mistaken, or about something that does not matter. Check each note against the exact words of the reply and of the reference, then look once for any other mistake of the kinds below.
+
+A REAL MISTAKE is a statement in the reply that cannot be true together with the reference and is one of:
+ a. a false rule, condition, exception, amount, rate, penalty, deadline or duration;
+ b. a wrong place, office, court or authority to go to or that decides (also one that the reference shows no longer exists or has been replaced);
+ c. a law, decree or circular that the reference shows to be repealed or replaced, used as the law that applies to this case now. Not when the reply says itself that it was replaced, and not when the old text applies because of the date of the event;
+ d. a legal ground that is wrong in substance (another law or decree than the one that governs the matter, given as the basis of the result).
+
+NOT a mistake, whatever a note says:
+ - something left out, shorter or more general;
+ - extra information, advice or conditions about which the reference is silent;
+ - a slip in the number of an article or clause, or in the date of a document, that changes no right, amount or deadline for anybody;
+ - the same thing in other words, or an amount or time that comes to the same;
+ - a careful wording, a stated assumption, or a point the reply itself tells the person to check;
+ - a statement the reply corrects or clears up itself.
+When the reference does not clearly contradict the statement, it is not a mistake.
+
+Return JSON only: {"mistake": "yes|no", "kind": "a|b|c|d|", "reply_says": "short exact quote", "reference_says": "short exact quote", "sure": "yes|no"}"""
+LAST_USER = "QUESTION:\n{q}\n\nREFERENCE:\n{a}\n\nREPLY:\n{r}\n\nNOTES:\n{n}"

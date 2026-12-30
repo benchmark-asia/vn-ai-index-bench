@@ -27,12 +27,16 @@ part = lambda r, harm=(): {'parts': [{'id': 'p1', 'reply': 'x', 'result': r}], '
 NO, YES = {'main': 'different', 'false': 'no'}, {'main': 'same', 'false': 'no'}
 
 
-def grade(votes, blind=(), third=None, answer='a'):
+NOTED = dict(part('same'), side=['Nêu Luật 2014 trong khi đáp án áp dụng Luật 2024'])
+CLEAN, MISTAKE = ({'mistake': m, 'kind': 'c', 'reply_says': 'Luật 2014', 'reference_says': 'Luật 2024'} for m in ('no', 'yes'))
+
+
+def grade(votes, blind=(), third=None, answer='a', last=()):
     """the replies of the vote model, of the second maker's judge and of the third maker's, in order; everything prepared must be used"""
-    a, b, c = iter(votes), iter(blind), iter([third] if third else [])
+    a, b, c, d = iter(votes), iter(blind), iter([third] if third else []), iter(last)
     say = lambda it: lambda s, u, seed=None: json.dumps(next(it))                                                            # noqa: E731
-    r = judge.grade(say(a), say(b), say(c), ITEM, SHEET, answer)
-    assert not list(a) and not list(b) and not list(c)
+    r = judge.grade(say(a), say(b), say(c), say(d), ITEM, SHEET, answer)
+    assert not list(a) and not list(b) and not list(c) and not list(d)
     return r
 
 
@@ -41,7 +45,7 @@ def test_votes_against_the_sheet():
     assert grade([part('same'), part('absent'), part('same')], [YES] * 3)['correct']                 # the third vote decides
     assert grade([part('opposite'), part('absent')], [NO])['verdict'] == 'wrong'                    # refused by the votes and by the other maker: no third judge
     assert not grade([part('same', [{'reply': 'x', 'key': 'y'}])] * 2, [NO])['correct']              # a false statement that harms the asker
-    assert judge.grade(None, None, None, ITEM, None, '  ')['judged_by'] == 'rule_no_answer'
+    assert judge.grade(None, None, None, None, ITEM, None, '  ')['judged_by'] == 'rule_no_answer'
 
 
 def test_the_third_judge_decides_a_correct_grade_the_second_objects_to():
@@ -49,6 +53,7 @@ def test_the_third_judge_decides_a_correct_grade_the_second_objects_to():
     r = grade(ok, [YES] * 3); assert r['correct'] and r['third'] is None and len(r['second']) == 3        # no objection: not asked
     r = grade(ok, [YES, NO], dict(NO, why='w')); assert not r['correct'] and r['verdict'] == 'partial' and r['contradicted'] == ['w']
     assert not grade(ok, [dict(YES, false='yes')], dict(YES, false='yes'))['correct']
+    assert grade(ok, [dict(YES, false='yes', why='w')], YES, last=[CLEAN])['correct']
     assert grade(ok, [YES, YES, NO], YES)['correct']
 
 
@@ -57,6 +62,13 @@ def test_the_third_judge_decides_a_refused_answer_the_second_accepts(monkeypatch
     r = grade(no, [YES] * 3, YES); assert r['correct'] and r['restored'] and r['verdict'] == 'correct' and not r['missing']
     assert not grade(no, [YES] * 3, NO)['correct'] and not grade(no, [YES, NO])['correct']
     monkeypatch.setitem(SHEET[0], 'answer', 'theo Nghị định 206/2026/NĐ-CP'); assert not grade(no, [YES] * 3)['correct']      # the asked document is wrong: never restored
+
+
+def test_the_last_look_only_lowers_a_right_answer_with_a_note():
+    r = grade([NOTED] * 2, [YES] * 3, last=[MISTAKE]); assert not r['correct'] and r['verdict'] == 'partial' and r['contradicted'] == ['Luật 2014 ≠ Luật 2024']
+    r = grade([NOTED] * 2, [YES] * 3, last=['no json', CLEAN]); assert r['correct'] and r['last']['mistake'] == 'no'
+    assert grade([part('same')] * 2, [YES] * 3)['last'] is None                                                            # no note: not opened
+    assert grade([dict(NOTED, parts=[{'id': 'p1', 'reply': 'x', 'result': 'absent'}])] * 2, [NO])['verdict'] == 'wrong'      # not right: not opened, never raised
 
 
 def test_foreign_script_is_wrong_without_the_other_judges():

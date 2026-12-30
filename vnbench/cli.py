@@ -147,7 +147,8 @@ def cmd_answer(a):
 
 
 def cmd_judge(a):
-    """law-vn: question sheets first (one per question, kept in --sheets and reused), then every answer against its sheet, blind by a second maker, and by a third where the two disagree"""
+    """law-vn: question sheets first (one per question, kept in --sheets and reused), then every answer against its sheet, blind by a second maker, and by a third where the two disagree;
+    a right answer with a noted false statement is opened once more by the third"""
     import threading
     items = {it['id']: it for it in load_items(a.items)}
     js = {'response_format': {'type': 'json_object'}}
@@ -162,9 +163,10 @@ def cmd_judge(a):
         return lambda system, user, seed=None: c(system, user, seed)[0]
     second_chat = other(ClaudeChat, a.second_model, a.second_base_url, a.second_api_key_env, a.second_effort)
     third_chat = other(GeminiChat, a.third_model, a.third_base_url, a.third_api_key_env, a.third_effort)
+    last_chat = other(GeminiChat, a.third_model, a.third_base_url, a.third_api_key_env, P.LAST_EFFORT)
     lock = threading.Lock()
     answers = {r['id']: r['answer'] for r in read_jsonl(a.answers)}
-    jfp = judge_identity(a, [P.SHEET_SYSTEM, P.PARTS_SYSTEM, P.SECOND_SYSTEM, P.JUDGE_VOTES, P.SECOND_VOTES, a.sheet_model, a.sheet_effort, a.second_model, a.second_effort, a.third_model, a.third_effort])
+    jfp = judge_identity(a, [P.SHEET_SYSTEM, P.PARTS_SYSTEM, P.SECOND_SYSTEM, P.LAST_SYSTEM, P.LAST_EFFORT, P.JUDGE_VOTES, P.SECOND_VOTES, a.sheet_model, a.sheet_effort, a.second_model, a.second_effort, a.third_model, a.third_effort])
     done = still_valid(a, jfp, answers, items)
     rows = [(i, x) for i, x in answers.items() if i not in done]
     sheets_path = a.sheets or a.out + '.sheets.jsonl'
@@ -179,7 +181,7 @@ def cmd_judge(a):
         append(sheets_path, {'id': i, 'sheet_version': P.SHEET_VERSION, 'key': key(i), 'sheet': sheets[i]}, lock)
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(sheet, need))
-        list(ex.map(lambda r: append(a.out, bind(judge.grade(vote_chat, second_chat, third_chat, items[r[0]], sheets.get(r[0]), r[1]), jfp, r[1], items[r[0]]), lock), rows))
+        list(ex.map(lambda r: append(a.out, bind(judge.grade(vote_chat, second_chat, third_chat, last_chat, items[r[0]], sheets.get(r[0]), r[1]), jfp, r[1], items[r[0]]), lock), rows))
     print(f'sheets made {len(need)} -> {sheets_path}; graded {len(rows)} -> {a.out}')
 
 

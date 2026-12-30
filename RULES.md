@@ -11,3 +11,7 @@ These rules hold for law-vn and hcc-vn, on the public board and on the official 
 5. The reference answers state the law in force on 30/11/2026 (law-vn) and 20/11/2026 (hcc-vn). An answer based on rules that took
    effect later is still graded against them.
 6. Vietnamese law changes quickly, and some answers may be wrong or incomplete. We welcome feedback: please open an issue on [GitHub](https://github.com/benchmark-asia/vn-ai-index-bench/issues) with the question id, the point that is not right and the legal text. We will keep improving the data in version 2, version 3 and later versions. Confirmed errors are credited to the person who reported them.
+
+**What counts as correct.** Only fully correct answers count in the ranking. law-vn: every thing the person asked gets the right result and the answer states no legal mistake.
+An answer that is right on what was asked but also states a false rule, amount or deadline, a wrong office, a replaced law as the one in force, or a wrong legal ground is
+partly correct. hcc-vn: every decisive fact is right and nothing contradicts the reference answer.
