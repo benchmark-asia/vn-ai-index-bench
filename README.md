@@ -12,7 +12,7 @@ judges as the official leaderboard on benchmark.asia. Code only (MIT); the data 
 
 ## Install
 ```bash
-pip install -e ".[parquet]"           # Python 3.9+
+pip install -e ".[parquet]"           # Python 3.10 or later
 ```
 
 ## law-vn in three steps
@@ -24,8 +24,8 @@ pip install -e ".[parquet]"           # Python 3.9+
    vnbench law answer --items test.jsonl --model my-model --base-url https://my-endpoint/v1 --api-key-env MY_KEY \
        --out answers.jsonl --resume
    ```
-   Closed book: the official system prompt, one answer per question; an empty answer, or one cut at the output limit
-   or by the provider's content filter, is asked once more (the official no-answer rule). Tool use: add `--tools brave` (env `BRAVE_API_KEY`) or `--tools searxng`
+   No tools ("closed book" in the code): the official system prompt, one answer per question; an empty answer, or one cut at the output limit
+   or by the provider's content filter, is asked once more (the official no-answer rule). With tools ("tool use" in the code): add `--tools brave` (env `BRAVE_API_KEY`) or `--tools searxng`
    (env `SEARXNG_URL`): web search + open page, at most 12 tool calls, the question's own source page blocked.
 3. **Grade and score** with the official judge (law-judge-v7; `gpt-6-luna`, and `gpt-6.1-sol` for the question sheets, through
    the OpenAI API, env `OPENAI_API_KEY`; `claude-haiku-5-5` as the second judge through the Anthropic API, env `ANTHROPIC_API_KEY`;
@@ -75,7 +75,7 @@ The hcc-vn judge (hcc-judge-v13, default judge model `gpt-6-luna`, reasoning eff
    find every decisive point stated with no contradiction upheld.
 Some official results were graded with earlier versions of these rules (v10, v12).
 Only "correct" counts (strict accuracy); the foreign-script rule above applies. Prompts: `vnbench/hcc/prompts.py` (the answer prompt is dated 20/11/2026, the
-date of the law the keys state, for closed book and tool use; the official closed-book runs were dated 18/11/2026). The tool-use
+date of the law the keys state, with and without tools; the official runs without tools were dated 18/11/2026, and five of the runs with tools 21/11/2026). The tool-use
 track uses the same tools and limits as law-vn. The public and private halves are not equally hard: about half of the
 private ranking set are combined questions (two or three facts, all must be right), every public procedure question asks
 one fact; compare public and private scores only on the same question type.
@@ -85,9 +85,9 @@ one fact; compare public and private scores only on the same question type.
   prompt. A different judge model gives different numbers: report the judge you used.
 - Verdicts, only **correct** counts. law-vn: correct = every thing the person asked gets the right result and nothing false is said
   about their case; partial = some of it is right; wrong = none of it is. hcc-vn: correct = every decisive fact right and nothing
-  contradicted; partial = main conclusion right but facts missing or vague; wrong = main conclusion or a decisive fact wrong, or no conclusion.
+  contradicted; partial = some decisive points right, others missing, vague or wrong; wrong = a decisive point wrong, or the question not answered.
 - Tool use: the official runs used an in-house Google search service; results from another search API differ, so tool-use
-  numbers you produce are "same protocol, your search backend". A redirect that lands on the source page is refused too.
+  numbers you produce are "same protocol, your search service". A redirect that lands on the source page is refused too.
 - Input: this tool asks law-vn models `question_with_date` (the asking date in front of the question; the asker's facts are as of
   that date, the law as of 30/11/2026). The law-vn boards published in 2026 asked the question without that date, so your numbers may
   differ a little.
@@ -102,9 +102,10 @@ one fact; compare public and private scores only on the same question type.
 Vietnamese law changes quickly, and some answers may be wrong or incomplete. We welcome feedback: please open an issue on [GitHub](https://github.com/benchmark-asia/vn-ai-index-bench/issues) with the question id, the point that is not right and the legal text. We will keep improving the data in version 2, version 3 and later versions.
 
 ## Official leaderboard
-The numbers on benchmark.asia are always graded by the benchmark team. Public leaderboard: send your `answers.jsonl` on the
-public set (see `SUBMITTING.md`). Private leaderboard: the team runs your model on the private ranking set through an
-endpoint you provide. Rules: `RULES.md`.
+The numbers on benchmark.asia are always graded by the benchmark team. Public board: you run your model on the 5,000 public
+questions and send the answers. Official board: the team runs your model on private questions, through access you provide. How to
+take part: `SUBMITTING.md`; rules: `RULES.md`. The questions of the two boards differ, so their scores cannot be compared. The models that
+grade (GPT-6 Luna; for law-vn also GPT-6.1 Sol, Claude Haiku 5.5 and Gemini 4 Hydrogen) are ranked models too.
 
 ## Licence
 Code MIT (`LICENSE`). Data: see the dataset card (CC BY-NC 4.0; question text belongs to its original publisher; do not train

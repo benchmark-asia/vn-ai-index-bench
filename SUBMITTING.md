@@ -1,17 +1,29 @@
-# Submitting to the benchmark.asia leaderboards
+# How to take part
 
 Vietnam AI Index is an initiative of **GenAI Fund**: [genaifund.ai](https://genaifund.ai/) · [LinkedIn](https://www.linkedin.com/company/genai-fund/home/).
 
-## Public leaderboard (self-run answers, graded by the team)
-1. Answer every question of the public set with `vnbench law answer` (closed book; add `--tools` for the tool-use track).
-2. Check the file: `vnbench law check --items test.jsonl --answers answers.jsonl` must report 0 problems and 0 missing ids.
-3. Send `answers.jsonl` through the submission page on benchmark.asia with: model name and version, provider, weights
-   (open / closed), the exact settings (temperature, max tokens, reasoning effort), the date you ran it, and for tool use the
-   search backend. One JSON object per line: `{"id": "law-...", "answer": "..."}` (other fields are kept but not used).
-4. The team grades the file with the official judge and publishes the row, marked "self-run". Your own `vnbench law judge`
-   score should match within the judge's run-to-run noise.
+The commands are for law-vn; for hcc-vn write `vnbench hcc` instead of `vnbench law`. There are two tracks, "no tools" and "with tools"
+(add `--tools brave` or `--tools searxng`), and two boards. The questions of the two boards differ, so their scores cannot be compared.
 
-## Private leaderboard (official, run by the team)
-- Provide model access: an OpenAI-compatible endpoint + key on no-training, no-retention terms, or open weights.
-- The team runs the private ranking set, grades the answers, and publishes aggregate numbers only (no private questions or answers).
-- Limited runs per model version; results are dated. Public and private scores are not compared with each other: the questions differ.
+## Public board: you run the model, the benchmark team grades
+1. Answer every question of the public set (5,000) with `vnbench law answer`. If your model can think before answering, turn it on.
+2. Check the file: `vnbench law check --items test.jsonl --answers answers.jsonl` must report 0 problems and no missing questions.
+3. If you like, grade it yourself with `vnbench law judge` and `vnbench law score`. law-vn needs API keys of OpenAI, Anthropic and Google
+   Gemini, hcc-vn one of OpenAI. Your score may differ slightly from the one the team grades.
+4. Submit on https://benchmark.asia/vn/submission:
+   - `answers.jsonl` and the `answers.jsonl.run.json` file that comes with it;
+   - the exact model name and version, the provider, and whether the weights are open or closed;
+   - your settings and the date of the run; with tools, also the search service you used.
+5. The team grades the file and publishes the result, labelled "self-run".
+
+`answers.jsonl` holds one JSON object per line: `{"id": "law-...", "answer": "..."}` (`hcc...` for hcc-vn; other fields are kept but not used).
+
+## Official board: the benchmark team runs the model on private questions
+1. Apply with the form on the same page: model name and version, provider, open or closed weights, list price, and the tracks you want.
+2. Give access: an OpenAI-compatible API with a key, its rate limit and how to turn thinking on, with your agreement not to keep or
+   train on the questions we send; or open weights that the team can run.
+3. The team runs and grades the model and publishes its rank, score, cost and speed, labelled "official". The private questions, their
+   reference answers and the result of each question are not published and not given to the developer.
+4. The number of runs per model version is limited; a new version is a new entry.
+
+Rules: `RULES.md`.
