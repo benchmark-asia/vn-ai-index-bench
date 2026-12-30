@@ -3,7 +3,7 @@
 Vietnam AI Index is an initiative of **GenAI Fund**: [genaifund.ai](https://genaifund.ai/) · [LinkedIn](https://www.linkedin.com/company/genai-fund/home/).
 
 Run, grade and score a model on the **Vietnam AI Index** benchmarks of **GenAI Fund** with the same prompts, tools, limits and
-judges as the official leaderboard on benchmark.asia. Code only (MIT); the data is on Hugging Face (gated, CC BY-NC 4.0).
+judges as the official leaderboard on benchmark.asia. Code only (MITNC-1.1); the data is on Hugging Face (gated, CC BY-NC 4.0).
 
 | benchmark | what | data | status |
 |---|---|---|---|
@@ -111,5 +111,8 @@ take part: `SUBMITTING.md`; rules: `RULES.md`. The questions of the two boards d
 grade (GPT-6 Luna; for law-vn also GPT-6.1 Sol, Claude Haiku 5.5 and Gemini 4 Hydrogen) are ranked models too.
 
 ## Licence
-Code MIT (`LICENSE`). Data: see the dataset card (CC BY-NC 4.0; question text belongs to its original publisher; do not train
+Code: MIT + No Capture License, MITNC-1.1 (`LICENSE`; https://github.com/the-shop/mitnc). Everyone except the "Excluded Parties" of its
+section 2 has the rights of MIT, commercial use included. "NC" means No Capture, not NonCommercial; the licence is source-available, not OSI open source.
+
+Data: see the dataset card (CC BY-NC 4.0; question text belongs to its original publisher; do not train
 on it; keep the canary string).
