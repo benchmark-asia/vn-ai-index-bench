@@ -20,28 +20,51 @@ def test_extract_json():
     assert judge.extract_json('note {bad} then {"verdict": "wrong"}')['verdict'] == 'wrong'
 
 
-def test_basis_line_matches_official_format():
-    assert judge.basis_text(ITEM) == '- Nghị định 1/2026/NĐ-CP|Nghị định|chính phủ|2026-01-01 Điều 1: «trích»'
+SHEET = [{'id': 'p1', 'asked': 'được không?', 'answer': 'được', 'enough': '', 'flip': '', 'wrong_if': 'không được'}]
+part = lambda r, harm=(): {'parts': [{'id': 'p1', 'reply': 'x', 'result': r}], 'side': [], 'harm': list(harm), 'why': ''}    # noqa: E731
 
 
-def fake_judge(verdicts):
-    it = iter(verdicts)
-    return lambda system, user, seed=None: json.dumps(next(it))
+NO, YES = {'main': 'different', 'false': 'no'}, {'main': 'same', 'false': 'no'}
 
 
-def test_majority_and_must_not_say():
-    v = lambda x, sw=(): {'verdict': x, 'missing': [], 'said_wrong': list(sw), 'contradicted': [], 'why': ''}
-    assert judge.grade(fake_judge([v('correct'), v('correct'), v('partial')]), ITEM, 'a')['verdict'] == 'correct'
-    assert judge.grade(fake_judge([v('correct'), v('partial'), v('wrong')]), ITEM, 'a')['verdict'] == 'partial'
-    assert judge.grade(fake_judge([v('wrong'), v('wrong'), v('correct')]), ITEM, 'a')['verdict'] == 'wrong'
-    r = judge.grade(fake_judge([v('correct', ['m1']), v('correct', ['m1']), v('correct')]), ITEM, 'a')
-    assert r['verdict'] == 'wrong' and not r['correct']
-    assert judge.grade(None, ITEM, '  ')['judged_by'] == 'rule_no_answer'
+def grade(votes, blind=(), third=None, answer='a'):
+    """the replies of the vote model, of the second maker's judge and of the third maker's, in order; everything prepared must be used"""
+    a, b, c = iter(votes), iter(blind), iter([third] if third else [])
+    say = lambda it: lambda s, u, seed=None: json.dumps(next(it))                                                            # noqa: E731
+    r = judge.grade(say(a), say(b), say(c), ITEM, SHEET, answer)
+    assert not list(a) and not list(b) and not list(c)
+    return r
+
+
+def test_votes_against_the_sheet():
+    assert grade([part('same'), part('same')], [YES] * 3)['correct']
+    assert grade([part('same'), part('absent'), part('same')], [YES] * 3)['correct']                 # the third vote decides
+    assert grade([part('opposite'), part('absent')], [NO])['verdict'] == 'wrong'                    # refused by the votes and by the other maker: no third judge
+    assert not grade([part('same', [{'reply': 'x', 'key': 'y'}])] * 2, [NO])['correct']              # a false statement that harms the asker
+    assert judge.grade(None, None, None, ITEM, None, '  ')['judged_by'] == 'rule_no_answer'
+
+
+def test_the_third_judge_decides_a_correct_grade_the_second_objects_to():
+    ok = [part('same')] * 2
+    r = grade(ok, [YES] * 3); assert r['correct'] and r['third'] is None and len(r['second']) == 3        # no objection: not asked
+    r = grade(ok, [YES, NO], dict(NO, why='w')); assert not r['correct'] and r['verdict'] == 'partial' and r['contradicted'] == ['w']
+    assert not grade(ok, [dict(YES, false='yes')], dict(YES, false='yes'))['correct']
+    assert grade(ok, [YES, YES, NO], YES)['correct']
+
+
+def test_the_third_judge_decides_a_refused_answer_the_second_accepts(monkeypatch):
+    no = [part('absent')] * 2
+    r = grade(no, [YES] * 3, YES); assert r['correct'] and r['restored'] and r['verdict'] == 'correct' and not r['missing']
+    assert not grade(no, [YES] * 3, NO)['correct'] and not grade(no, [YES, NO])['correct']
+    monkeypatch.setitem(SHEET[0], 'answer', 'theo Nghị định 206/2026/NĐ-CP'); assert not grade(no, [YES] * 3)['correct']      # the asked document is wrong: never restored
+
+
+def test_foreign_script_is_wrong_without_the_other_judges():
+    assert grade([part('same')] * 2, answer='Bạn được 免除 thuế')['verdict'] == 'wrong'
 
 
 def test_unreadable_judge_reply_is_asked_again():
-    replies = iter(['no json', '{"verdict": "maybe"}', json.dumps({'verdict': 'correct'})] * 3)
-    assert judge.grade(lambda s, u, seed=None: next(replies), ITEM, 'a')['verdict'] == 'correct'
+    assert grade(['no json', {'parts': []}, part('same'), part('same')], ['no json', YES, YES, YES])['correct']
 
 
 def test_source_block_same_page_and_guid():
@@ -130,8 +153,10 @@ class _FakeChatFactory:
 
     def __call__(self, system, user, seed=None):
         _FakeChatFactory.sent.append({'model': self.model, 'user': user, **self.extra})
-        if 'ĐÁP ÁN CHUẨN' in system or 'chấm' in system:
-            return json.dumps({'verdict': 'correct', 'missing': [], 'said_wrong': [], 'contradicted': [], 'why': 'ok'}), 'stop'
+        if system == P.SHEET_SYSTEM:
+            return json.dumps({'parts': SHEET}), 'stop'
+        if system in (P.PARTS_SYSTEM, P.SECOND_SYSTEM):
+            return json.dumps(part('same') if system == P.PARTS_SYSTEM else NO if self.model == P.SECOND_MODEL else YES), 'stop'
         return f'answer by {self.model}', 'stop'
 
 
@@ -175,11 +200,16 @@ def test_dated_question_and_reasoning_effort_are_sent(tmp_path, monkeypatch):
 
 
 def test_judge_resume_regrades_a_changed_answer(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, 'Chat', _FakeChatFactory)
+    for name in ('Chat', 'ClaudeChat', 'GeminiChat'):
+        monkeypatch.setattr(cli, name, _FakeChatFactory)
     items, ans, out = _files(tmp_path, 2), tmp_path / 'a.jsonl', tmp_path / 'g.jsonl'
     ans.write_text(''.join(json.dumps({'id': f'law-00000000000{k}', 'answer': 'x'}) + '\n' for k in range(2)), encoding='utf-8')
     cli.main(['law', 'judge', '--items', str(items), '--answers', str(ans), '--out', str(out), '--workers', '1'])
     assert len(out.read_text(encoding='utf-8').splitlines()) == 2
+    sheets = tmp_path / 'g.jsonl.sheets.jsonl'
+    assert len(sheets.read_text(encoding='utf-8').splitlines()) == 2                # one sheet per question, by the sheet model
+    assert {r['model'] for r in _FakeChatFactory.sent} >= {P.SHEET_MODEL, P.JUDGE_MODEL, P.SECOND_MODEL, P.THIRD_MODEL}
+    assert all(json.loads(l)['correct'] for l in out.read_text(encoding='utf-8').splitlines())     # the second judge objects, the third decides
     cli.main(['law', 'judge', '--items', str(items), '--answers', str(ans), '--out', str(out), '--resume', '--workers', '1'])
     assert len(out.read_text(encoding='utf-8').splitlines()) == 2                 # nothing changed: nothing graded again
     ans.write_text(json.dumps({'id': 'law-000000000000', 'answer': 'changed'}) + '\n'
@@ -187,3 +217,4 @@ def test_judge_resume_regrades_a_changed_answer(tmp_path, monkeypatch):
     cli.main(['law', 'judge', '--items', str(items), '--answers', str(ans), '--out', str(out), '--resume', '--workers', '1'])
     rows = [json.loads(l) for l in out.read_text(encoding='utf-8').splitlines()]
     assert len(rows) == 3 and rows[-1]['id'] == 'law-000000000000'               # only the changed answer was graded again
+    assert len(sheets.read_text(encoding='utf-8').splitlines()) == 2                # its sheet is reused

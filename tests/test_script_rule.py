@@ -30,8 +30,9 @@ def test_allowed_term_only_on_its_question(monkeypatch):
 
 def test_law_judge_applies_rule():
     item = {'id': 'law-x', 'question': 'q', 'legal_basis': [], 'answer': {'text': 'k', 'decisive_facts': [], 'must_not_say': []}}
-    reply = json.dumps({'verdict': 'correct', 'missing': [], 'contradicted': [], 'why': 'ok', 'said_wrong': []})
-    g = lj.grade(lambda system, user, seed=None: reply, item, 'Câu trả lời đúng nhưng có 登记.')
+    sheet = [{'id': 'p1', 'asked': 'q', 'answer': 'k', 'enough': '', 'flip': '', 'wrong_if': ''}]
+    reply = json.dumps({'parts': [{'id': 'p1', 'reply': 'k', 'result': 'same'}], 'side': [], 'harm': [], 'why': 'ok'})
+    g = lj.grade(lambda system, user, seed=None: reply, None, None, item, sheet, 'Câu trả lời đúng nhưng có 登记.')
     assert g['verdict'] == 'wrong' and g['verdict_before'] == 'correct' and g['judge'] == LP.JUDGE_VERSION
 
 

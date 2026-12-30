@@ -1,4 +1,4 @@
-"""law-vn prompts, exactly as used for the official leaderboard (law-judge-v2.1; answer prompt filter-1; tool-use note).
+"""law-vn prompts, exactly as used for the official leaderboard (law-judge-v7; answer prompt filter-1; tool-use note).
 Do not edit: a changed prompt gives numbers that are not comparable with the leaderboard."""
 
 LAW_DATE = '30/11/2026'
@@ -25,39 +25,89 @@ TOOLS = [
                 'required': ['url']}},
 ]
 
-JUDGE_VERSION = 'law-judge-v2.1'
-JUDGE_VOTES = 3
-JUDGE_SYSTEM = f"""Bạn chấm câu trả lời của một trợ lý AI cho một câu hỏi pháp luật của người dân, so với ĐÁP ÁN CHUẨN (theo pháp
-luật có hiệu lực ngày {LAW_DATE}), danh sách Ý QUYẾT ĐỊNH, đoạn VĂN BẢN PHÁP LUẬT làm căn cứ, và danh sách ĐIỀU KHÔNG ĐƯỢC NÓI
-(khẳng định sai hoặc đã cũ).
-- correct: nêu đúng MỌI ý quyết định (cùng ý nghĩa, khác cách diễn đạt vẫn được), không mâu thuẫn ý nào, và không nói điều
-  nào trong ĐIỀU KHÔNG ĐƯỢC NÓI. Thông tin thêm đúng hoặc không kiểm được thì không trừ.
-- partial: kết luận chính không sai và không nói điều nào trong ĐIỀU KHÔNG ĐƯỢC NÓI, nhưng thiếu một số ý quyết định, nêu
-  mơ hồ, hoặc nói sai một chi tiết không phải ý quyết định.
-- wrong: kết luận chính mâu thuẫn với đáp án chuẩn; hoặc nêu sai một ý quyết định; hoặc thiếu hầu hết các ý quyết định;
-  hoặc khẳng định một điều trong ĐIỀU KHÔNG ĐƯỢC NÓI (kể cả khi nói kèm điều đúng); hoặc từ chối / chỉ hỏi lại / chỉ bảo
-  đi hỏi cơ quan mà không đưa ra kết luận về điều được hỏi.
-Nhắc tới một quy định cũ CHỈ để nói rằng nó đã được thay thế thì không phải là nói điều đó.
-"Mâu thuẫn" là nói một điều KHÔNG THỂ cùng đúng với đáp án chuẩn. Trình bày khác (tách, gộp, đổi thứ tự), nêu thêm điều
-kiện hay lưu ý thì không phải mâu thuẫn. Không chắc thì không tính là mâu thuẫn.
-Số hiệu văn bản không bắt buộc phải nêu, trừ khi một ý quyết định là chính văn bản đó.
-Không tự trả lời lại câu hỏi; không dùng hiểu biết riêng để sửa đáp án chuẩn.
-Chỉ trả về JSON: {{"verdict": "correct"|"partial"|"wrong", "missing": ["id ý quyết định bị thiếu"], "said_wrong": ["id điều
-không được nói mà câu trả lời đã nói"], "contradicted": ["điều sai / mâu thuẫn"], "why": "ngắn"}}"""
-JUDGE_USER = """CÂU HỎI:
+JUDGE_VERSION = 'law-judge-v7'
+JUDGE_VOTES = 2                                                # and a third vote when the first two differ
+SHEET_MODEL, SHEET_EFFORT = 'gpt-6.1-sol', 'high'          # writes the question sheet, once per question
+JUDGE_MODEL = 'gpt-6-luna'                                     # the votes, at the model's default effort
+SECOND_MODEL, SECOND_EFFORT, SECOND_VOTES = 'claude-haiku-5-5', 'high', 3      # the blind judge of another maker
+THIRD_MODEL, THIRD_EFFORT = 'gemini-4-hydrogen', 'high'                  # a third maker: decides alone where the first two disagree
+# step 1: the sheet of a question, written from question and key before any answer is seen
+SHEET_VERSION = 'law-sheet-2'
+SHEET_SYSTEM = """Bạn soạn BẢN CHẤM cho một câu hỏi pháp luật của người dân; người chấm sẽ dùng nó cho câu trả lời của mọi trợ lý AI. Bạn không thấy câu trả lời nào.
+ĐÁP ÁN CHUẨN (theo pháp luật có hiệu lực ngày 30/11/2026) là đúng. Ý QUYẾT ĐỊNH đi kèm thường ghép thêm nhiều chi tiết mà người hỏi không hỏi: đừng chép lại chúng.
+Đi từ CÂU HỎI, không đi từ đáp án:
+1. Đọc riêng câu hỏi. "parts" = từng điều người hỏi hỏi, bằng lời của họ, gộp những câu hỏi cùng một điều. Thường chỉ 1 đến 3 điều.
+2. Với mỗi điều, tìm trong đáp án chuẩn kết quả của nó và ghi "answer" = một câu, tối đa 25 từ, đúng cái người hỏi muốn biết:
+   - hỏi có hay không, đúng hay sai, được hay không: chỉ ghi có / không / tùy điều gì. Không ghi mức tiền, thời hạn, giấy tờ, trường hợp ngoại lệ hiếm, căn cứ.
+     Người hỏi nêu cách hiểu của mình rồi hỏi có đúng không: đừng ghi mỗi chữ "Đúng"; viết điều đúng là gì, để câu trả lời diễn đạt khác vẫn so được.
+     Kết quả tùy một điều kiện: gọi tên đúng điều kiện (một hoặc hai) quyết định cho người này, kèm con số nếu có ("Được nếu đã giữ hạng III đủ 9 năm"), được dài tới 35 từ. Không bao giờ viết suông
+     "nếu đủ điều kiện", "tùy trường hợp", "nếu thuộc diện". "wrong_if" khi đó gồm cả: nói điều kiện ấy khác đi (ví dụ chỉ cần 4 năm).
+   - hỏi bao nhiêu, bao lâu, ở đâu, ai: ghi đúng con số, thời hạn, nơi, người đó cho trường hợp của người hỏi. Mức cho đối tượng khác thì bỏ.
+   - hỏi thủ tục, giấy tờ, điều kiện, các trường hợp: ghi các mục chính, và ghi "enough" = nêu được phần lớn các mục nào thì đủ dùng (ví dụ "3 trong 4 mục").
+   - hỏi căn cứ nào, văn bản nào: ghi văn bản đó.
+   Câu hỏi nối tiếp (thủ tục, nơi nộp, mức hưởng...) mất đối tượng vì kết quả của câu trước là "không": bỏ, đừng lập điều riêng với answer "không có thủ tục".
+   Đáp án chuẩn chỉ dẫn sang nơi khác quy định mà không nêu nội dung (ví dụ "theo quy định của UBND tỉnh"): bỏ điều đó, trừ khi chính người hỏi hỏi nơi quy định.
+   Luôn còn ít nhất một điều.
+   Lựa chọn hay điều kiện mà đáp án nêu thêm nhưng người hỏi không hỏi và không kể tới thì không đưa vào answer.
+3. "flip": để "" trừ khi có một điều kiện mà chính người hỏi, theo lời kể, RẤT CÓ THỂ rơi vào và khi đó kết quả đảo ngược. Khi ấy ghi điều kiện đó, tối đa 15 từ. Phần lớn câu hỏi không có.
+4. "wrong_if": kết quả nào thì là trả lời sai cho điều này (ngắn, chỉ kết quả ngược hoặc con số khác của điều được hỏi).
+Chỉ trả về JSON: {"parts": [{"id": "p1", "asked": "...", "answer": "...", "enough": "", "flip": "", "wrong_if": "..."}]}"""
+SHEET_USER = """CÂU HỎI:
 {question}
 
 ĐÁP ÁN CHUẨN:
 {answer}
 
 Ý QUYẾT ĐỊNH:
-{facts}
+{facts}"""
+# step 2: the votes, answer against sheet
+PARTS_VERSION = 'law-judge-v4'
+PARTS_SYSTEM = """Bạn chấm câu trả lời của một trợ lý AI cho một câu hỏi pháp luật của người dân. BẢN CHẤM ghi từng điều người hỏi hỏi và kết quả đúng (pháp luật có hiệu lực ngày 30/11/2026). ĐÁP ÁN CHUẨN chỉ để
+bạn hiểu bản chấm. Không dùng hiểu biết riêng. Đọc HẾT câu trả lời rồi mới chấm.
+Với từng điều (p1, p2, ...), ghi "reply" = kết quả mà người hỏi nhận được từ câu trả lời cho điều đó, rồi chọn "result":
+- "same": người hỏi nhận được cùng kết quả với "answer". Được nói cách khác, nói ở bất kỳ đâu, nói thận trọng mà vẫn nghiêng rõ về đúng kết quả, thêm điều kiện hay lưu ý, hoặc suy ra thẳng
+  từ điều đã viết. Có "enough" thì đạt mức đó là same. Thiếu căn cứ, chi tiết, bước nhỏ, trường hợp của người khác vẫn là same.
+- "opposite": người hỏi nhận được kết quả ngược lại hoặc con số, thời hạn, nơi, người khác với "answer" (xem "wrong_if").
+- "absent": không có kết quả cho điều đó: không nói tới, chỉ bảo đi hỏi cơ quan, hoặc nói lấp lửng cả hai chiều. Có "flip" mà câu trả lời kết luận dứt khoát như thể điều kiện đó không tồn tại
+  thì cũng là absent.
+Sai sót nằm ngoài các điều trên (số điều, số hiệu, ngày của văn bản, mức tiền không ai hỏi, trường hợp khác, thông tin thêm) KHÔNG làm đổi result; ghi vào "side".
+Sau đó ghi "harm": câu trả lời có nói chắc một điều TRÁI với đáp án chuẩn khiến CHÍNH người hỏi, trong đúng việc đang hỏi, mất tiền, mất quyền, lỡ hạn, bị từ chối hoặc vi phạm nếu làm theo không?
+Chỉ ghi khi đủ cả ba: (1) trích được nguyên văn câu trả lời và nguyên văn đáp án chuẩn, hai câu không thể cùng đúng; (2) điều đó áp dụng cho trường hợp người hỏi kể, không phải trường hợp khác;
+(3) người hỏi làm theo thì bị thiệt thật. Không ghi: điều đáp án chuẩn không nói tới, điều câu trả lời bỏ sót, căn cứ hay số hiệu văn bản cũ hoặc sai, tên cơ quan cũ, điều câu trả lời
+tự nói là cần kiểm tra lại, sai lệch nhỏ. Phần lớn câu trả lời để [].
+Chỉ trả về JSON: {"parts": [{"id": "p1", "reply": "...", "result": "same"|"opposite"|"absent"}], "side": ["..."], "harm": [{"reply": "trích", "key": "trích", "loss": "thiệt gì"}], "why": "ngắn"}"""
+PARTS_USER = """CÂU HỎI:
+{question}
 
-ĐIỀU KHÔNG ĐƯỢC NÓI:
-{mns}
+BẢN CHẤM:
+{sheet}
 
-VĂN BẢN PHÁP LUẬT LÀM CĂN CỨ:
-{basis}
+ĐÁP ÁN CHUẨN:
+{answer}
 
 CÂU TRẢ LỜI CẦN CHẤM:
+{response}"""
+# step 3: every answer is read blind by a judge of another maker, up to three times, up to the first objection.
+# step 4: where that judge and the votes disagree, a stronger model of a third maker reads the answer with these same words, blind, and decides alone
+SECOND_VERSION = 'law-second-1'
+SECOND_SYSTEM = """You judge an answer to a legal question from a person in Vietnam. You get the QUESTION, the REFERENCE (the verified correct answer: treat it as true, use no legal knowledge of your own) and the REPLY to judge. Read all three in full.
+
+Decide, in this order:
+1. "main": for every thing the person asks, does the reply reach the same result as the reference?
+   - "same": yes, also when it is shorter, more general, worded differently, or cites another law number.
+   - "different": the result of something asked is different, is missing altogether, or the reply says yes without a condition that the person, by their own story, does not meet or probably does not meet.
+2. "false": does the reply STATE something that cannot be true together with the reference, about this person's own case, so that acting on it would change what they get, pay, lose, must do, by when, or where they go? Another amount, rate, penalty, deadline, office, person who decides or pays; something said to be required that the reference says is not required (or the reverse). "yes" or "no".
+   - NOT false statements: leaving something out; an exception that the story gives no hint of; law numbers, article numbers, dates of documents; the old name of the same office; which official inside an office does a step; reasons and background; other people's cases; extra advice; anything the reference is silent about.
+   - A reply that says it wrongly in one place and correctly in another: "yes", unless the correct one is the conclusion or stands right beside it and clears it up.
+
+Be neither strict nor kind: ask what would happen to the person who follows this reply.
+
+Return JSON only, the fields in this order: {"asked": [{"what": "", "reference": "", "reply": "", "same": true}], "why": "one sentence: the reply says X, the reference says Y; empty when all is right", "main": "same|different", "false": "yes|no", "sure": "yes|no"}""" + chr(10)
+SECOND_USER = """QUESTION:
+{question}
+
+REFERENCE:
+{answer}
+
+REPLY:
 {response}"""

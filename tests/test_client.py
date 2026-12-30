@@ -27,3 +27,18 @@ def test_refused_tool_choice_is_left_out():
 def test_other_errors_still_stop():
     with pytest.raises(RuntimeError):
         chat('tools', []).create([], tools=[1], tool_choice='none')
+
+
+def test_gemini_judge_is_asked_again_with_more_room():
+    import types as T
+
+    import pytest
+    pytest.importorskip('google.genai')
+    from vnbench.client import GeminiChat
+    chat, sent = GeminiChat('m'), []
+
+    def fake(model, contents, config):
+        sent.append(config.max_output_tokens)
+        return T.SimpleNamespace(text='' if len(sent) == 1 else '{}', candidates=[T.SimpleNamespace(finish_reason='MAX_TOKENS' if len(sent) == 1 else 'STOP')])
+    chat.client = T.SimpleNamespace(models=T.SimpleNamespace(generate_content=fake))
+    assert chat('s', 'u') == ('{}', 'STOP') and sent == [12000, 32000]

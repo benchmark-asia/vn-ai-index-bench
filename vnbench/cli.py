@@ -3,7 +3,7 @@ Every answer file carries the run's identity (model, endpoint, prompt, generatio
 configuration is refused; every grade is bound to the answer, the key and the judge it was made with.
 
   vnbench law answer   --items test.jsonl --model M [--base-url U] [--api-key-env E] --out answers.jsonl [--tools brave]
-  vnbench law judge    --items test.jsonl --answers answers.jsonl --out graded.jsonl [--judge-model gpt-6-luna]
+  vnbench law judge    --items test.jsonl --answers answers.jsonl --out graded.jsonl [--sheets sheets.jsonl]
   vnbench law score    --items test.jsonl --graded graded.jsonl --system-id NAME [--track closed_book|tool_use]
                        (needs a grade for every question of the set; --partial prints a row marked official: false)
   vnbench law check    --items test.jsonl --answers answers.jsonl          (submission format check)
@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 from . import __version__
 from . import search as S
-from .client import Chat
+from .client import Chat, ClaudeChat, GeminiChat
 from .law import agent, judge
 from .law import prompts as P
 from .hcc import agent as hcc_agent
@@ -147,18 +147,40 @@ def cmd_answer(a):
 
 
 def cmd_judge(a):
+    """law-vn: question sheets first (one per question, kept in --sheets and reused), then every answer against its sheet, blind by a second maker, and by a third where the two disagree"""
     import threading
     items = {it['id']: it for it in load_items(a.items)}
-    jchat = Chat(a.judge_model, a.judge_base_url, a.judge_api_key_env, extra={'response_format': {'type': 'json_object'}})
-    chat = lambda system, user, seed=None: jchat(system, user, seed)[0]            # noqa: E731
+    js = {'response_format': {'type': 'json_object'}}
+
+    def chat_of(model, effort):
+        c = Chat(model, a.judge_base_url, a.judge_api_key_env, extra=dict(js, reasoning_effort=effort) if effort else js)
+        return lambda system, user, seed=None: c(system, user, seed)[0]
+    sheet_chat, vote_chat = chat_of(a.sheet_model, a.sheet_effort), chat_of(a.judge_model, None)
+
+    def other(native, model, base_url, key_env, effort):
+        c = Chat(model, base_url, key_env, extra=dict(js, reasoning_effort=effort) if effort else js) if base_url else native(model, key_env, effort=effort)
+        return lambda system, user, seed=None: c(system, user, seed)[0]
+    second_chat = other(ClaudeChat, a.second_model, a.second_base_url, a.second_api_key_env, a.second_effort)
+    third_chat = other(GeminiChat, a.third_model, a.third_base_url, a.third_api_key_env, a.third_effort)
     lock = threading.Lock()
     answers = {r['id']: r['answer'] for r in read_jsonl(a.answers)}
-    jfp = judge_identity(a, [P.JUDGE_SYSTEM, P.JUDGE_USER, P.JUDGE_VOTES])
+    jfp = judge_identity(a, [P.SHEET_SYSTEM, P.PARTS_SYSTEM, P.SECOND_SYSTEM, P.JUDGE_VOTES, P.SECOND_VOTES, a.sheet_model, a.sheet_effort, a.second_model, a.second_effort, a.third_model, a.third_effort])
     done = still_valid(a, jfp, answers, items)
     rows = [(i, x) for i, x in answers.items() if i not in done]
+    sheets_path = a.sheets or a.out + '.sheets.jsonl'
+    key = lambda i: sha([question_of(items[i]), items[i]['answer']['text'], [f['text'] for f in items[i]['answer']['decisive_facts']]])        # noqa: E731
+    sheets = {r['id']: r['sheet'] for r in read_jsonl(sheets_path) if r['id'] in items and r.get('sheet_version') == P.SHEET_VERSION and r.get('key') == key(r['id'])}
+    need = sorted({i for i, x in rows if (x or '').strip()} - set(sheets))
+    if need:
+        print(f'{len(need)} question sheet(s) made now with your judge call -> {sheets_path} (reused on the next run)', file=sys.stderr)
+
+    def sheet(i):
+        sheets[i] = judge.make_sheet(sheet_chat, items[i])
+        append(sheets_path, {'id': i, 'sheet_version': P.SHEET_VERSION, 'key': key(i), 'sheet': sheets[i]}, lock)
     with cf.ThreadPoolExecutor(a.workers) as ex:
-        list(ex.map(lambda r: append(a.out, bind(judge.grade(chat, items[r[0]], r[1]), jfp, r[1], items[r[0]]), lock), rows))
-    print(f'graded {len(rows)} -> {a.out}')
+        list(ex.map(sheet, need))
+        list(ex.map(lambda r: append(a.out, bind(judge.grade(vote_chat, second_chat, third_chat, items[r[0]], sheets.get(r[0]), r[1]), jfp, r[1], items[r[0]]), lock), rows))
+    print(f'sheets made {len(need)} -> {sheets_path}; graded {len(rows)} -> {a.out}')
 
 
 def cmd_hcc_answer(a):
@@ -277,7 +299,13 @@ def main(argv=None):
     p.add_argument('--extra-body', help='JSON object sent as extra request fields (provider-specific); recorded in the run identity')
     p = law.add_parser('judge'); p.set_defaults(fn=cmd_judge)
     p.add_argument('--items', required=True); p.add_argument('--answers', required=True); p.add_argument('--out', required=True)
-    p.add_argument('--judge-model', default='gpt-6-luna'); p.add_argument('--judge-base-url')
+    p.add_argument('--sheets', help='question sheets file (default: <out>.sheets.jsonl); a missing sheet is made once and appended; share it between the systems you grade')
+    p.add_argument('--judge-model', default=P.JUDGE_MODEL); p.add_argument('--judge-base-url')
+    p.add_argument('--sheet-model', default=P.SHEET_MODEL); p.add_argument('--sheet-effort', default=P.SHEET_EFFORT, help="reasoning_effort for the sheets ('' to send none)")
+    p.add_argument('--second-model', default=P.SECOND_MODEL, help='the blind judge of another maker'); p.add_argument('--second-effort', default=P.SECOND_EFFORT)
+    p.add_argument('--second-base-url', help='an OpenAI-compatible endpoint for it (default: the Anthropic API)'); p.add_argument('--second-api-key-env', default='ANTHROPIC_API_KEY')
+    p.add_argument('--third-model', default=P.THIRD_MODEL, help='the judge of a third maker; decides where the first two disagree'); p.add_argument('--third-effort', default=P.THIRD_EFFORT)
+    p.add_argument('--third-base-url', help='an OpenAI-compatible endpoint for it (default: the Gemini API)'); p.add_argument('--third-api-key-env', default='GEMINI_API_KEY')
     p.add_argument('--judge-api-key-env', default='OPENAI_API_KEY'); p.add_argument('--workers', type=int, default=8)
     p.add_argument('--resume', action='store_true')
     p = law.add_parser('score'); p.set_defaults(fn=cmd_score)

@@ -27,12 +27,21 @@ pip install -e ".[parquet]"           # Python 3.9+
    Closed book: the official system prompt, one answer per question; an empty answer, or one cut at the output limit
    or by the provider's content filter, is asked once more (the official no-answer rule). Tool use: add `--tools brave` (env `BRAVE_API_KEY`) or `--tools searxng`
    (env `SEARXNG_URL`): web search + open page, at most 12 tool calls, the question's own source page blocked.
-3. **Grade and score** with the official judge (law-judge-v2.1, 3 votes, majority; default judge model `gpt-6-luna` through
-   the OpenAI API, env `OPENAI_API_KEY`):
+3. **Grade and score** with the official judge (law-judge-v7; `gpt-6-luna`, and `gpt-6.1-sol` for the question sheets, through
+   the OpenAI API, env `OPENAI_API_KEY`; `claude-haiku-5-5` as the second judge through the Anthropic API, env `ANTHROPIC_API_KEY`;
+   `gemini-4-hydrogen` as the third through the Gemini API, env `GEMINI_API_KEY`):
    ```bash
    vnbench law judge --items test.jsonl --answers answers.jsonl --out graded.jsonl --resume
    vnbench law score --items test.jsonl --graded graded.jsonl --system-id my-model
    ```
+   The judge works in four steps: (a) a **sheet** per question, written once from the question and its key before any answer is
+   seen: what the person asks and the right result of each part (`--sheets` keeps them, so every system you grade is graded
+   against the same sheets; they are made by your judge call, so scores are close to, not identical with, the leaderboard's);
+   (b) two votes compare the answer with the sheet, a third when they differ; (c) every answer is read
+   blind, up to three times, by a judge of another maker; when it agrees with the votes, the grade stands; (d) otherwise a stronger
+   model of a third maker reads the answer with the same instruction, without seeing what the first two said, and decides alone. It is
+   asked in both directions, so a correct grade can fall and a refused answer can become correct. One exception: an answer refused because of the document the
+   person asked for stays refused.
    The score row has the leaderboard's format: `strict_pct` (THE ranking metric: % correct),
    `half_credit_pct` (correct + 0.5 x partial), and the same per topic.
    A score covers the whole public set (5,000 questions): `score` stops if any question has no grade, so answer and
@@ -43,8 +52,7 @@ pip install -e ".[parquet]"           # Python 3.9+
 in another script (Han, kana, hangul, Cyrillic, Thai, Arabic, Devanagari) in place of Vietnamese is graded wrong, whatever the
 judge said, as on the official leaderboard. The graded row keeps the judge's verdict in `verdict_before` and lists what was
 found in `script_penalty`; no extra judge call. CJK punctuation is not counted. `script_penalty` lists the script names (`scripts`) and the distinct foreign runs found
-(`chars`). The leaderboard names the combination of the judge and this rule law-judge-v2.2 (law-judge-v2.1 votes +
-`foreign-script-1`) and hcc-judge-v13 + `foreign-script-1`. Code: `vnbench/script_rule.py`.
+(`chars`). On the leaderboard: law-judge-v7 + `foreign-script-1` and hcc-judge-v13 + `foreign-script-1`. Code: `vnbench/script_rule.py`.
 
 ## hcc-vn
 The same three steps with `vnbench hcc` and the [benchmark-asia/hcc-vn](https://huggingface.co/datasets/benchmark-asia/hcc-vn) data:
@@ -75,8 +83,9 @@ one fact; compare public and private scores only on the same question type.
 ## What is fixed (do not change it if you want comparable numbers)
 - `vnbench/law/prompts.py` and `vnbench/hcc/prompts.py`: the answer prompts (law date 30/11/2026 for law-vn, 20/11/2026 for hcc-vn), the tool note, the tool definitions and limits, the judge
   prompt. A different judge model gives different numbers: report the judge you used.
-- Verdicts: **correct** = every decisive fact right and nothing contradicted; **partial** = main conclusion right but facts
-  missing or vague; **wrong** = main conclusion or a decisive fact wrong, a must-not-say statement, or no conclusion.
+- Verdicts, only **correct** counts. law-vn: correct = every thing the person asked gets the right result and nothing false is said
+  about their case; partial = some of it is right; wrong = none of it is. hcc-vn: correct = every decisive fact right and nothing
+  contradicted; partial = main conclusion right but facts missing or vague; wrong = main conclusion or a decisive fact wrong, or no conclusion.
 - Tool use: the official runs used an in-house Google search service; results from another search API differ, so tool-use
   numbers you produce are "same protocol, your search backend". A redirect that lands on the source page is refused too.
 - Input: this tool asks law-vn models `question_with_date` (the asking date in front of the question; the asker's facts are as of
