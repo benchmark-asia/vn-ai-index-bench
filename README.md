@@ -91,9 +91,7 @@ one fact; compare public and private scores only on the same question type.
   contradicted; partial = some decisive points right, others missing, vague or wrong; wrong = a decisive point wrong, or the question not answered.
 - Tool use: the official runs used an in-house Google search service; results from another search API differ, so tool-use
   numbers you produce are "same protocol, your search service". A redirect that lands on the source page is refused too.
-- Input: this tool asks law-vn models `question_with_date` (the asking date in front of the question; the asker's facts are as of
-  that date, the law as of 30/11/2026). The law-vn boards published in 2026 asked the question without that date, so your numbers may
-  differ a little.
+- Input: models are asked `question`, as it stands in the dataset, the same as on the official boards. The law is that of 30/11/2026.
 - Generation settings are yours, not a matched copy of the official runs: the official direct-API runs used high reasoning
   effort (`--reasoning-effort high`); other provider fields go in `--extra-body`. Both are recorded.
 - Run identity: every answer row carries `run_fp`, the hash of model, endpoint, prompt, track, search backend, generation

@@ -46,7 +46,7 @@ def ask(chat, system, user, seed, good):
 
 
 def question_of(item):
-    return item.get('question_with_date') or item['question']
+    return item['question']
 
 
 def make_sheet(chat, item):

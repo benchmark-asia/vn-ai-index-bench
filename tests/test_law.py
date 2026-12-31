@@ -175,7 +175,7 @@ class _FakeChatFactory:
 def _files(tmp_path, n=2):
     rows = []
     for k in range(n):
-        r = dict(ITEM, id=f'law-00000000000{k}', question_with_date=f'Câu hỏi gửi ngày 01/02/2020.\n\n{ITEM["question"]}')
+        r = dict(ITEM, id=f'law-00000000000{k}', question=ITEM['question'])
         rows.append(r)
     p = tmp_path / 'items.jsonl'
     p.write_text(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows), encoding='utf-8')
@@ -199,16 +199,16 @@ def test_resume_refuses_another_model_and_new_run_never_appends(tmp_path, monkey
     assert len(out.read_text(encoding='utf-8').splitlines()) == 2
 
 
-def test_dated_question_and_reasoning_effort_are_sent(tmp_path, monkeypatch):
+def test_plain_question_and_reasoning_effort_are_sent(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, 'Chat', _FakeChatFactory)
     _FakeChatFactory.sent = []
     items, out = _files(tmp_path, 1), tmp_path / 'a.jsonl'
     cli.main(['law', 'answer', '--items', str(items), '--model', 'A', '--out', str(out), '--reasoning-effort', 'high',
               '--extra-body', '{"top_k": 5}'])
     s = _FakeChatFactory.sent[0]
-    assert s['user'].startswith('Câu hỏi gửi ngày 01/02/2020.') and s['reasoning_effort'] == 'high' and s['extra_body'] == {'top_k': 5}
+    assert s['user'] == ITEM['question'] and s['reasoning_effort'] == 'high' and s['extra_body'] == {'top_k': 5}
     run = json.loads((tmp_path / 'a.jsonl.run.json').read_text(encoding='utf-8'))
-    assert run['generation'] == {'reasoning_effort': 'high', 'extra_body': {'top_k': 5}} and run['input'] == 'question_with_date'
+    assert run['generation'] == {'reasoning_effort': 'high', 'extra_body': {'top_k': 5}} and run['input'] == 'question'
 
 
 def test_judge_resume_regrades_a_changed_answer(tmp_path, monkeypatch):

@@ -57,8 +57,8 @@ def sha(x):
 
 
 def question_of(it):
-    """the model input: the question with its asking date in front (law-vn `question_with_date`), else the question"""
-    return it.get('question_with_date') or it['question']
+    """the model input: the question as it stands in the dataset"""
+    return it['question']
 
 
 def generation(a):
@@ -77,7 +77,7 @@ def start_answers(a, bench, prompt):
     config = {'vnbench': __version__, 'step': 'answer', 'benchmark': bench, 'items_sha': sha(open(a.items, 'rb').read()),
               'model': a.model, 'endpoint': urlparse(a.base_url).netloc if a.base_url else 'OpenAI default',
               'track': 'tool_use' if a.tools else 'closed_book', 'search_backend': a.tools, 'prompt_sha': sha(prompt),
-              'input': 'question_with_date', 'max_tokens': a.max_tokens, 'generation': generation(a)}
+              'input': 'question', 'max_tokens': a.max_tokens, 'generation': generation(a)}
     fp = sha(config)[:16]
     rows = read_jsonl(a.out)
     if rows and not a.resume:
@@ -109,7 +109,7 @@ def still_valid(a, jfp, answers, items):
 
 
 def key_sha(it):
-    return sha({k: it.get(k) for k in ('question', 'question_with_date', 'answer', 'legal_basis')})
+    return sha({k: it.get(k) for k in ('question', 'answer', 'legal_basis')})
 
 
 def bind(row, jfp, answer, it):
