@@ -2,7 +2,7 @@
 
 Vietnam AI Index is an initiative of **GenAI Fund**: [genaifund.ai](https://genaifund.ai/) · [LinkedIn](https://www.linkedin.com/company/genai-fund/home/).
 
-These rules hold for law-vn and hcc-vn, on the public board and on the official board. How to take part: `SUBMITTING.md`.
+These rules hold for law-vn and hcc-vn, when you test a model yourself and on the official board. How to take part: `SUBMITTING.md`.
 
 1. Do not train, fine-tune or tune prompts on the benchmark data. Keep the canary string in every copy.
 2. One answer per question, produced by the system you entered; no human help and no prompt changes for single questions.

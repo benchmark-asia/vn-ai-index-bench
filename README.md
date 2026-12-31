@@ -91,7 +91,8 @@ one fact; compare public and private scores only on the same question type.
   contradicted; partial = some decisive points right, others missing, vague or wrong; wrong = a decisive point wrong, or the question not answered.
 - Tool use: the official runs used an in-house Google search service; results from another search API differ, so tool-use
   numbers you produce are "same protocol, your search service". A redirect that lands on the source page is refused too.
-- Input: models are asked `question`, as it stands in the dataset, the same as on the official boards. The law is that of 30/11/2026.
+- Input: models are asked `question`, as it stands in the dataset, the same as on the official boards. In law-vn the
+  asker's facts (age, years of work) count as of the asking date (`asked_at`), the law as of 30/11/2026.
 - Generation settings are yours, not a matched copy of the official runs: the official direct-API runs used high reasoning
   effort (`--reasoning-effort high`); other provider fields go in `--extra-body`. Both are recorded.
 - Run identity: every answer row carries `run_fp`, the hash of model, endpoint, prompt, track, search backend, generation
@@ -103,9 +104,9 @@ one fact; compare public and private scores only on the same question type.
 Vietnamese law changes quickly, and some answers may be wrong or incomplete. We welcome feedback: please open an issue on [GitHub](https://github.com/benchmark-asia/vn-ai-index-bench/issues) with the question id, the point that is not right and the legal text. We will keep improving the data in version 2, version 3 and later versions.
 
 ## Official leaderboard
-The numbers on benchmark.asia are always graded by the benchmark team. Public board: you run your model on the 5,000 public
-questions and send the answers. Official board: the team runs your model on private questions, through access you provide. How to
-take part: `SUBMITTING.md`; rules: `RULES.md`. The questions of the two boards differ, so their scores cannot be compared. The models that
+The numbers on benchmark.asia are always run and graded by the benchmark team. To enter, apply for the official board: the team runs your
+model on private questions, through access you provide. You can also test your model yourself on the 5,000 public questions; those
+scores do not count towards the leaderboard and cannot be compared with it. How to take part: `SUBMITTING.md`; rules: `RULES.md`. The models that
 grade (GPT-6 Luna; for law-vn also GPT-6.1 Sol, Claude Haiku 5.5 and Gemini 4 Hydrogen) are ranked models too.
 
 ## Licence
